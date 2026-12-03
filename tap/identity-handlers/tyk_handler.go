@@ -147,7 +147,8 @@ func (t *TykIdentityHandler) Init(conf interface{}) error {
 // Identity is assumed to be a goth.User object as this is what we are stnadardiseing on.
 func (t *TykIdentityHandler) CreateIdentity(i interface{}) (string, error) {
 
-	tykHandlerLogger.Debugf("Creating identity for user: %#v", i.(goth.User))
+	// Log who, never the whole user: it carries the upstream access, refresh and ID tokens.
+	tykHandlerLogger.WithField("user_id", i.(goth.User).UserID).Debug("Creating identity")
 
 	thisModule, modErr := mapActionToModule(t.profile.ActionType)
 	if modErr != nil {

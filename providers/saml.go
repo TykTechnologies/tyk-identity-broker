@@ -107,7 +107,6 @@ func (s *SAMLProvider) initialiseSAMLMiddleware() {
 		}
 
 		keyPair := certs[0]
-		log.Debugf("KeyPair: %+v", keyPair)
 		idpMetadataURL, err := url.Parse(s.config.IDPMetadataURL)
 		if err != nil {
 			SAMLLogger.Errorf("Error parsing IDP metadata URL: %v", err)
