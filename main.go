@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"testing"
 
 	"github.com/TykTechnologies/tyk-identity-broker/backends"
 	"github.com/TykTechnologies/tyk-identity-broker/configuration"
@@ -39,6 +40,12 @@ var mainLogger = log.WithField("prefix", "MAIN")
 var ProfileFilename, confFile string
 
 func init() {
+	// Skip the standalone bootstrap (flag parsing, config load, backend init)
+	// under `go test`, so the package's handlers can be exercised in isolation.
+	if testing.Testing() {
+		return
+	}
+
 	mainLogger.Info("Tyk Identity Broker ", Version)
 	mainLogger.Info("Copyright Tyk Technologies Ltd 2020")
 
@@ -48,6 +55,10 @@ func init() {
 	flag.Parse()
 
 	configuration.LoadConfig(confFile, &config)
+	if config.Secret == "" {
+		mainLogger.Error("No API secret is set; the management API will reject every request with 401. " +
+			"Set TYK_IB_SECRET (or Secret in the config file) to enable it.")
+	}
 	AuthConfigStore, IdentityKeyStore = initializer.InitBackend(config.BackEnd.ProfileBackendSettings, config.BackEnd.IdentityBackendSettings)
 
 	configStore := &backends.RedisBackend{KeyPrefix: "tib-provider-config-"}
