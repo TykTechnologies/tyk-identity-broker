@@ -7,7 +7,6 @@ package providers
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/TykTechnologies/tyk/certs"
 
 	"net/http"
-	"strings"
 
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/providers/bitbucket"
@@ -178,8 +176,8 @@ func (s *Social) checkConstraints(user interface{}) error {
 	thisUser = user.(goth.User)
 
 	if s.profile.ProviderConstraints.Domain != "" {
-		if !strings.HasSuffix(thisUser.Email, s.profile.ProviderConstraints.Domain) {
-			return errors.New("domain constraint failed, user domain does not match profile")
+		if err := checkEmailDomain(constraintEmail(thisUser, s.profile.CustomEmailField), s.profile.ProviderConstraints.Domain); err != nil {
+			return err
 		}
 	}
 
