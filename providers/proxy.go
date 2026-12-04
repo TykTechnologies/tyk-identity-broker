@@ -192,7 +192,6 @@ func (p *ProxyProvider) Handle(rw http.ResponseWriter, r *http.Request, pathPara
 	}
 
 	proxyLogger.Info("Username: ", thisUser.UserID)
-	proxyLogger.Info("Access token: ", thisUser.AccessToken)
 
 	// Complete the identity action
 	p.handler.CompleteIdentityAction(rw, r, thisUser, p.profile)
