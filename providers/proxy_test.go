@@ -2,6 +2,7 @@ package providers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/ioutil"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +16,7 @@ import (
 
 const proxyConfig_CODE = `
 	{
-		"TargetHost" : "http://lonelycode.com/doesnotexist",
+		"TargetHost" : "%s/doesnotexist",
 		"OKCode"     : 200,
 		"OKResponse" : "",
 		"OKRegex"    : "",
@@ -28,7 +29,7 @@ const proxyConfig_CODE = `
 
 const proxyConfig_BODY = `
 	{
-		"TargetHost" : "http://lonelycode.com",
+		"TargetHost" : "%s",
 		"OKCode"     : 0,
 		"OKResponse" : "This wont match",
 		"OKRegex"    : "",
@@ -41,7 +42,7 @@ const proxyConfig_BODY = `
 
 const proxyConfig_REGEX = `
 	{
-		"TargetHost" : "https://lonelycode.com",
+		"TargetHost" : "%s",
 		"OKCode"     : 0,
 		"OKResponse" : "",
 		"OKRegex"    : "digital hippie",
@@ -53,6 +54,22 @@ const proxyConfig_REGEX = `
 `
 
 const BODYFAILURE_STR = "Authentication Failed"
+
+// newUpstream stands in for the proxied host so the tests do not depend on an
+// external site: "/" answers 200 with a body the regex test matches, and any
+// other path answers 404.
+func newUpstream(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		fmt.Fprint(w, "<html><body>a digital hippie writes here</body></html>")
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
 
 func getProfile(t *testing.T, profileConfig string) tap.Profile {
 	t.Helper()
@@ -78,7 +95,7 @@ func getProfile(t *testing.T, profileConfig string) tap.Profile {
 func TestProxyProvider_BadCode(t *testing.T) {
 	is := is.New(t)
 
-	thisConf := proxyConfig_CODE
+	thisConf := fmt.Sprintf(proxyConfig_CODE, newUpstream(t))
 	thisProfile := getProfile(t, thisConf)
 	thisProvider := ProxyProvider{}
 
@@ -106,7 +123,7 @@ func TestProxyProvider_BadCode(t *testing.T) {
 func TestProxyProvider_BadBody(t *testing.T) {
 	is := is.New(t)
 
-	thisConf := proxyConfig_BODY
+	thisConf := fmt.Sprintf(proxyConfig_BODY, newUpstream(t))
 	thisProfile := getProfile(t, thisConf)
 	thisProvider := ProxyProvider{}
 
@@ -134,7 +151,7 @@ func TestProxyProvider_BadBody(t *testing.T) {
 func TestProxyProvider_GoodRegex(t *testing.T) {
 	is := is.New(t)
 
-	thisConf := proxyConfig_REGEX
+	thisConf := fmt.Sprintf(proxyConfig_REGEX, newUpstream(t))
 	thisProfile := getProfile(t, thisConf)
 	thisProvider := ProxyProvider{}
 
