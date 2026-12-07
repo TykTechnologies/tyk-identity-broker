@@ -7,6 +7,7 @@ package providers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -126,6 +127,8 @@ func (s *Social) Init(handler tap.IdentityHandler, profile tap.Profile, config [
 			gothProviders = append(gothProviders, github.New(provider.Key, provider.Secret, s.getCallBackURL(provider.Name)))
 
 		case "twitter":
+			// OAuth 1.0a: exempt from the state check in tothic.checksState.
+			// Any other OAuth 1.0a provider added here needs the same exemption.
 			gothProviders = append(gothProviders, twitter.New(provider.Key, provider.Secret, s.getCallBackURL(provider.Name)))
 
 		case "linkedin":
@@ -191,6 +194,10 @@ func (s *Social) checkConstraints(user interface{}) error {
 // HandleCallback handles the callback from the OAuth provider
 func (s *Social) HandleCallback(w http.ResponseWriter, r *http.Request, onError func(tag string, errorMsg string, rawErr error, code int, w http.ResponseWriter, r *http.Request), profile tap.Profile) {
 	user, err := tothic.CompleteUserAuth(w, r, &s.toth, profile, &s.config.JWE)
+	if errors.Is(err, tothic.ErrInvalidState) {
+		onError(SocialLogTag, "Login rejected", err, http.StatusUnauthorized, w, r)
+		return
+	}
 	if err != nil {
 		fmt.Fprintln(w, err)
 		return
