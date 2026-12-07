@@ -107,7 +107,6 @@ func (s *SAMLProvider) initialiseSAMLMiddleware() {
 		}
 
 		keyPair := certs[0]
-		log.Debugf("KeyPair: %+v", keyPair)
 		idpMetadataURL, err := url.Parse(s.config.IDPMetadataURL)
 		if err != nil {
 			SAMLLogger.Errorf("Error parsing IDP metadata URL: %v", err)
@@ -335,7 +334,35 @@ func (s *SAMLProvider) HandleCallback(w http.ResponseWriter, r *http.Request, on
 		LastName:  surname,
 	}
 	SAMLLogger.Debugf("User: %+v", thisUser)
-	s.handler.CompleteIdentityAction(w, r, thisUser, s.profile)
+	s.completeLogin(w, r, thisUser)
+}
+
+// completeLogin applies the profile's constraints to a user the IdP has
+// authenticated, and completes the identity action only if they pass.
+func (s *SAMLProvider) completeLogin(w http.ResponseWriter, r *http.Request, user goth.User) {
+	if err := s.checkConstraints(user); err != nil {
+		SAMLLogger.WithError(err).WithFields(logrus.Fields{
+			"profile_id":      s.profile.ID,
+			"required_domain": s.profile.ProviderConstraints.Domain,
+		}).Error("Constraint failed, login refused")
+		s.provideErrorRedirect(w, r)
+		return
+	}
+	s.handler.CompleteIdentityAction(w, r, user, s.profile)
+}
+
+func (s *SAMLProvider) checkConstraints(user goth.User) error {
+	if s.profile.ProviderConstraints.Domain != "" {
+		if err := checkEmailDomain(constraintEmail(user, s.profile.CustomEmailField), s.profile.ProviderConstraints.Domain); err != nil {
+			return err
+		}
+	}
+
+	if s.profile.ProviderConstraints.Group != "" {
+		SAMLLogger.Warning("SAML does not support Group constraints")
+	}
+
+	return nil
 }
 
 func (s *SAMLProvider) HandleMetadata(w http.ResponseWriter, r *http.Request) {
