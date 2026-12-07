@@ -8,6 +8,9 @@ See https://github.com/markbates/goth/examples/main.go to see this in action.
 package tothic
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -16,6 +19,7 @@ import (
 
 	"github.com/TykTechnologies/tyk-identity-broker/internal/jwe"
 	"github.com/markbates/goth/providers/openidConnect"
+	"github.com/markbates/goth/providers/twitter"
 
 	logger "github.com/TykTechnologies/tyk-identity-broker/log"
 	"github.com/TykTechnologies/tyk-identity-broker/tap"
@@ -26,6 +30,14 @@ import (
 
 // SessionName is the key used to access the session store.
 const SessionName = "_gothic_session"
+
+// stateKey holds, in the session, the state issued for the login in progress.
+const stateKey = SessionName + "_state"
+
+// ErrInvalidState is returned when a callback's state does not match the one
+// issued to this browser, which is how login CSRF and authorisation-code
+// injection are refused.
+var ErrInvalidState = errors.New("invalid OAuth state")
 
 const EnvPrefix = "TYK_IB"
 
@@ -146,12 +158,17 @@ var GetState = func(req *http.Request) string {
 		state = req.FormValue("state")
 	}
 
-	if state == "" {
-		// no "state" found, returning the default value
-		state = "state"
-	}
-
 	return state
+}
+
+// newState returns an unguessable value to bind one login to the browser that
+// started it.
+func newState() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 /*
@@ -175,7 +192,12 @@ func GetAuthURL(res http.ResponseWriter, req *http.Request, toth *toth.TothInsta
 	if err != nil {
 		return "", err
 	}
-	sess, err := provider.BeginAuth(GetState(req))
+	state, err := newState()
+	if err != nil {
+		return "", err
+	}
+
+	sess, err := provider.BeginAuth(state)
 	if err != nil {
 		return "", err
 	}
@@ -187,6 +209,7 @@ func GetAuthURL(res http.ResponseWriter, req *http.Request, toth *toth.TothInsta
 
 	session, _ := Store.Get(req, SessionName)
 	session.Values[SessionName] = sess.Marshal()
+	session.Values[stateKey] = state
 	err = session.Save(req, res)
 	if err != nil {
 		return "", err
@@ -220,11 +243,26 @@ var CompleteUserAuth = func(res http.ResponseWriter, req *http.Request, toth *to
 		return goth.User{}, errors.New("cannot get session store")
 	}
 
-	if session.Values[SessionName] == nil {
+	marshalled, ok := session.Values[SessionName].(string)
+	if !ok {
 		return goth.User{}, errors.New("could not find a matching session for this request")
 	}
 
-	sess, err := provider.UnmarshalSession(session.Values[SessionName].(string))
+	// The issued state is single-use: clear it before anything else so a
+	// replayed or failed callback cannot try it again.
+	issued, ok := session.Values[stateKey].(string)
+	delete(session.Values, stateKey)
+	delete(session.Values, SessionName)
+	if err := session.Save(req, res); err != nil {
+		return goth.User{}, err
+	}
+
+	if checksState(provider) &&
+		(!ok || issued == "" || subtle.ConstantTimeCompare([]byte(issued), []byte(GetState(req))) != 1) {
+		return goth.User{}, ErrInvalidState
+	}
+
+	sess, err := provider.UnmarshalSession(marshalled)
 	if err != nil {
 		return goth.User{}, err
 	}
@@ -240,6 +278,17 @@ var CompleteUserAuth = func(res http.ResponseWriter, req *http.Request, toth *to
 	}
 
 	return provider.FetchUser(JWTSession)
+}
+
+// checksState reports whether the provider's callback carries the state it was
+// sent. Twitter uses OAuth 1.0a, which has no state parameter: its callback is
+// bound to the browser instead by the request token held in the session, which
+// the access token exchange must present alongside the verifier. The exemption
+// is by provider, never by a missing state, so an OAuth 2 callback that drops
+// state is still refused.
+func checksState(provider goth.Provider) bool {
+	_, oauth1 := provider.(*twitter.Provider)
+	return !oauth1
 }
 
 func prepareJWTSession(sess goth.Session, jweHandler *jwe.Handler) (goth.Session, error) {

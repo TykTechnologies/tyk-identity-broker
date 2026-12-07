@@ -1,9 +1,15 @@
 package providers
 
 import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/TykTechnologies/tyk-identity-broker/internal/jwe"
 	"github.com/TykTechnologies/tyk-identity-broker/tap"
+	"github.com/TykTechnologies/tyk-identity-broker/toth"
+	"github.com/TykTechnologies/tyk-identity-broker/tothic"
 	"github.com/markbates/goth"
 	"github.com/stretchr/testify/assert"
 )
@@ -49,4 +55,29 @@ func TestCheckConstraintsDomain(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHandleCallbackRejectsInvalidStateWith401(t *testing.T) {
+	prev := tothic.CompleteUserAuth
+	t.Cleanup(func() { tothic.CompleteUserAuth = prev })
+	tothic.CompleteUserAuth = func(
+		http.ResponseWriter, *http.Request, *toth.TothInstance, tap.Profile, *jwe.Handler,
+	) (goth.User, error) {
+		return goth.User{}, tothic.ErrInvalidState
+	}
+
+	var gotCode int
+	var gotErr error
+	onError := func(_, _ string, err error, code int, w http.ResponseWriter, _ *http.Request) {
+		gotCode, gotErr = code, err
+		w.WriteHeader(code)
+	}
+
+	res := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/callback?code=abc&state=state", nil)
+	(&Social{}).HandleCallback(res, req, onError, tap.Profile{})
+
+	assert.Equal(t, http.StatusUnauthorized, gotCode)
+	assert.True(t, errors.Is(gotErr, tothic.ErrInvalidState))
+	assert.Equal(t, http.StatusUnauthorized, res.Code)
 }

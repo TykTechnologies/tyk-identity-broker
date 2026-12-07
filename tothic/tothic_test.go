@@ -116,13 +116,13 @@ func assertDeepEqual(t *testing.T, expected interface{}, actual interface{}) {
 
 func TestGetState(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodGet, "http://localhost", nil)
-	assert.Equal(t, "state", GetState(req))
+	assert.Empty(t, GetState(req), "a missing state must not fall back to a fixed value")
 
 	req, _ = http.NewRequest(http.MethodGet, "http://localhost?state=FooBar", nil)
 	assert.Equal(t, "FooBar", GetState(req))
 
 	req, _ = http.NewRequest(http.MethodPost, "http://localhost", nil)
-	assert.Equal(t, "state", GetState(req))
+	assert.Empty(t, GetState(req))
 
 	req, _ = http.NewRequest(http.MethodPost, "http://localhost?state=FooBar", nil)
 	assert.Equal(t, "FooBar", GetState(req))
