@@ -81,6 +81,7 @@ func (s *ADProvider) connect() {
 		tlsconfig := &tls.Config{
 			ServerName: s.config.LDAPServer,
 		}
+		applyTLSCipherSuites(tlsconfig)
 		s.connection, err = ldap.DialTLS("tcp", sName, tlsconfig)
 	} else {
 		s.connection, err = ldap.Dial("tcp", sName)
