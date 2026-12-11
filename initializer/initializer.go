@@ -52,6 +52,13 @@ func SetCertManager(cm certs.CertificateManager) {
 	providers.CertManager = cm
 }
 
+// SetTLSCipherSuites sets the TLS 1.0-1.2 cipher suites the providers offer on the
+// TLS connections they open with their own TLS config (LDAPS). An empty list keeps
+// Go's default list. See providers.SetTLSCipherSuites.
+func SetTLSCipherSuites(suites []uint16) {
+	providers.SetTLSCipherSuites(suites)
+}
+
 func CreateInMemoryBackend() tap.AuthRegisterBackend {
 	inMemoryBackend := &backends.InMemoryBackend{}
 	var config interface{}
