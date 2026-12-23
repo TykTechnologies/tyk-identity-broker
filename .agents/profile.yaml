@@ -1,0 +1,53 @@
+# Facts about Tyk Identity Broker for Tyk's shared engineering commands. Rules stay in AGENTS.md.
+# This repository is public: no customer names, secrets or internal links here.
+schema: project-profile-v1
+contract_version: 2
+product: Tyk Identity Broker
+jira:
+  project: TT
+  component: Tyk Identity Broker
+repositories:
+  - TykTechnologies/tyk-identity-broker
+base_branches:
+  - master
+  - "release-**"
+linked_repos:
+  # They embed the broker as a Go module.
+  - TykTechnologies/tyk-analytics
+  - TykTechnologies/portal
+  - TykTechnologies/ara
+  # The broker imports or replaces modules with these.
+  - TykTechnologies/tyk
+  - TykTechnologies/storage
+  - TykTechnologies/saml
+  - TykTechnologies/gorm
+  - TykTechnologies/tyk-docs
+# No kyt block: kyt neither clones nor runs the broker. Test it through the Dashboard or the Portal
+# (docs/agents/testing.md).
+docs:
+  guide: AGENTS.md
+  topics: docs/agents/
+  public: TykTechnologies/tyk-docs:api-management/
+review:
+  lenses: [correctness, tests, security, compatibility]
+  known_failing_checks:
+    - name: drift / drift-check
+      why: Compares the files gromit generates with its templates. Explained only when the pull request changes no file whose header names gromit.
+    - name: dep-guard / dependency-guard
+      why: Fails until a reviewer adds the deps-reviewed label when a dependency file changes; explained only while that label is missing. Lint, the Go tests and the build wait for it, so while it is red they have not run.
+    - name: dep-guard
+      why: Explained only when skipped on a push, because release.yml runs it on pull requests only.
+    - name: Unit Tests
+      why: The "Unit Tests & Linting" aggregate of the Go tests. Explained only when skipped on a push, or red while dep-guard is red; in the second case the tests have not run.
+    - name: Aggregated CI Status
+      why: The aggregate of dep-guard and the build. Explained only when skipped on a push, on a draft, or while dep-guard is red; in the last two the build has not run.
+    - name: upgrade-tests
+      why: Explained only when skipped on a push. A failed upgrade-tests job on a pull request is not explained.
+    - name: SonarCloud Code Analysis
+      why: Explained only on a merge commit on master whose previous commit was already red, because there the gate counts the whole new-code period. On a pull request it judges the new code, so a red one is real.
+    - name: validate
+      why: The Jira linter. Explained only on a release-bot pull request, whose branch starts with merge/release-; the linter rejects the bot's title and branch.
+    - name: Visor
+      why: The AI reviewer's lenses fail when they post findings. Read and answer the findings; a red lens is review feedback, not a broken build.
+  # Both embed the broker; a change that needs one of them travels on a branch of the same name there.
+  paired_repos: [TykTechnologies/tyk-analytics, TykTechnologies/portal]
